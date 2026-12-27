@@ -140,6 +140,20 @@ fun FarmaApp(initial:List<Q>, initialSections:List<String>, initialCompleted:Set
                         IconButton(onClick={selectedSection=null}) { Icon(Icons.Default.ArrowBack,null,tint=Color.White) }
                         Text(section,color=Color.White,fontSize=19.sp,fontWeight=FontWeight.Bold)
                     }
+                    val topicQuestions=bank.filter{it.section==section}
+                    val topicDone=topicQuestions.count{it.id in completed}
+                    val topicPercent=if(topicQuestions.isEmpty()) 0 else topicDone*100/topicQuestions.size
+                    Card(colors=CardDefaults.cardColors(containerColor=Panel),modifier=Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment=Alignment.CenterVertically) {
+                                Text("Прогресс темы",color=Color.White,fontWeight=FontWeight.SemiBold)
+                                Spacer(Modifier.weight(1f))
+                                Text("$topicPercent%",color=Accent,fontWeight=FontWeight.Bold,fontSize=20.sp)
+                            }
+                            LinearProgressIndicator(progress={topicDone.toFloat()/topicQuestions.size.coerceAtLeast(1)},modifier=Modifier.fillMaxWidth().height(8.dp),color=Accent,trackColor=Bg)
+                            Text("$topicDone из ${topicQuestions.size} вопросов пройдено",color=Muted,fontSize=12.sp)
+                        }
+                    }
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                         Button(onClick={start(bank.filter{it.section==section}.sortedBy{it.number})},modifier=Modifier.weight(1f)) { Text("Начать тест") }
                         OutlinedButton(onClick={addQuestion=true}) { Text("Добавить") }
@@ -190,9 +204,15 @@ fun FarmaApp(initial:List<Q>, initialSections:List<String>, initialCompleted:Set
                                 Row(Modifier.fillMaxWidth().clickable { selectedSection=section }.padding(14.dp),verticalAlignment=Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
                                         Text(section,color=Color.White,fontWeight=FontWeight.SemiBold)
-                                        Text("${bank.count{it.section==section}} вопросов",color=Muted,fontSize=12.sp)
+                                        val topicQuestions=bank.filter{it.section==section}
+                                        val done=topicQuestions.count{it.id in completed}
+                                        val percent=if(topicQuestions.isEmpty()) 0 else done*100/topicQuestions.size
+                                        Text("${topicQuestions.size} вопросов • пройдено $done",color=Muted,fontSize=12.sp)
+                                        Spacer(Modifier.height(8.dp))
+                                        LinearProgressIndicator(progress={done.toFloat()/topicQuestions.size.coerceAtLeast(1)},modifier=Modifier.fillMaxWidth().height(6.dp),color=Accent,trackColor=Bg)
                                     }
-                                    Text("›",color=Accent,fontSize=24.sp)
+                                    Text("$percent%",color=Accent,fontWeight=FontWeight.Bold,fontSize=16.sp)
+                                    Text("›",color=Muted,fontSize=24.sp)
                                 }
                             }
                         }
