@@ -137,7 +137,8 @@ fun FarmaApp(initial:List<Q>, initialSections:List<String>, save:(List<Q>)->Unit
                     }
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                         Button(onClick={start(bank.filter{it.section==section}.sortedBy{it.number})},modifier=Modifier.weight(1f)) { Text("Начать тест") }
-                        OutlinedButton(onClick={addQuestion=true}) { Text("Добавить") }                        OutlinedButton(onClick={deleteSection=section}) { Text("Удалить раздел") }
+                        OutlinedButton(onClick={addQuestion=true}) { Text("Добавить") }
+                        OutlinedButton(onClick={deleteSection=section}) { Text("Удалить раздел") }
                         OutlinedButton(onClick={renameOld=section;sectionName=section}) { Text("Переименовать") }
                     }
                     LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
