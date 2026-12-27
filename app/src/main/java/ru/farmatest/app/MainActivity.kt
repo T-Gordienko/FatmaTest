@@ -26,11 +26,11 @@ import org.json.JSONObject
 
 data class Q(val id:String, val section:String, val number:Int, val question:String, val options:List<String>, val correct:Set<Int>, val hasKey:Boolean)
 
-private fun parseBank(raw:String): List<Q> {
+private fun parseBank(raw:String, sourceNumbers:Map<String,Int> = emptyMap()): List<Q> {
     val arr=JSONObject(raw).getJSONArray("questions")
     return (0 until arr.length()).map { i ->
         val o=arr.getJSONObject(i); val opts=o.getJSONArray("options"); val c=o.optJSONArray("correct") ?: JSONArray()
-        Q(o.optString("id","q"+i),o.optString("section","Без раздела"),o.optInt("number",i+1),o.optString("question"),
+        Q(o.optString("id","q"+i),o.optString("section","Без раздела"),o.optInt("number",sourceNumbers[o.optString("id")] ?: i+1),o.optString("question"),
             (0 until opts.length()).map { opts.getString(it) },
             (0 until c.length()).map { c.getInt(it) }.toSet(),o.optBoolean("hasKey",false))
     }
@@ -49,12 +49,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
         val prefs=getSharedPreferences("farmatest",Context.MODE_PRIVATE)
+        val sourceRaw=assets.open("questions.json").bufferedReader().use { it.readText() }
+        val sourceBank=parseBank(sourceRaw)
+        val sourceNumbers=sourceBank.associate { it.id to it.number }
         val saved=prefs.getString("bank",null)
-        val initial=if(saved!=null) runCatching { parseBank(saved) }.getOrNull() else null
-        val bank=initial ?: run {
-            val raw=assets.open("questions.json").bufferedReader().use { it.readText() }
-            parseBank(raw)
-        }
+        val initial=if(saved!=null) runCatching { parseBank(saved,sourceNumbers) }.getOrNull() else null
+        val bank=initial ?: sourceBank
         val savedSections=prefs.getStringSet("sections",null)?.toList() ?: bank.map{it.section}.distinct()
         setContent { FarmaApp(bank,savedSections,
             { updated -> prefs.edit().putString("bank",encodeBank(updated)).apply() },
