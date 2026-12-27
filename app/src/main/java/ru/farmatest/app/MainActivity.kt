@@ -24,13 +24,13 @@ import androidx.compose.ui.unit.sp
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class Q(val id:String, val section:String, val question:String, val options:List<String>, val correct:Set<Int>, val hasKey:Boolean)
+data class Q(val id:String, val section:String, val number:Int, val question:String, val options:List<String>, val correct:Set<Int>, val hasKey:Boolean)
 
 private fun parseBank(raw:String): List<Q> {
     val arr=JSONObject(raw).getJSONArray("questions")
     return (0 until arr.length()).map { i ->
         val o=arr.getJSONObject(i); val opts=o.getJSONArray("options"); val c=o.optJSONArray("correct") ?: JSONArray()
-        Q(o.optString("id","q"+i),o.optString("section","Без раздела"),o.optString("question"),
+        Q(o.optString("id","q"+i),o.optString("section","Без раздела"),o.optInt("number",i+1),o.optString("question"),
             (0 until opts.length()).map { opts.getString(it) },
             (0 until c.length()).map { c.getInt(it) }.toSet(),o.optBoolean("hasKey",false))
     }
@@ -39,7 +39,7 @@ private fun encodeBank(bank:List<Q>):String {
     val root=JSONObject(); root.put("appName","ФармаТест")
     val arr=JSONArray()
     bank.forEach { q ->
-        val o=JSONObject(); o.put("id",q.id); o.put("section",q.section); o.put("question",q.question)
+        val o=JSONObject(); o.put("id",q.id); o.put("section",q.section); o.put("number",q.number); o.put("question",q.question)
         o.put("options",JSONArray(q.options)); o.put("correct",JSONArray(q.correct.sorted()))
         o.put("hasKey",q.hasKey); arr.put(o)
     }
@@ -92,7 +92,7 @@ fun FarmaApp(initial:List<Q>, initialSections:List<String>, save:(List<Q>)->Unit
 
     MaterialTheme(colorScheme=darkColorScheme(primary=Accent,background=Bg,surface=Panel)) {
         Surface(Modifier.fillMaxSize(),color=Bg) {
-            Column(Modifier.fillMaxSize().padding(16.dp)) {
+            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal=16.dp, vertical=12.dp)) {
                 if(active.isNotEmpty()) {
                     Row(verticalAlignment=Alignment.CenterVertically) {
                         IconButton(onClick={active=emptyList();showResult=false}) { Icon(Icons.Default.ArrowBack,null,tint=Color.White) }
@@ -108,6 +108,7 @@ fun FarmaApp(initial:List<Q>, initialSections:List<String>, save:(List<Q>)->Unit
                         Spacer(Modifier.height(18.dp))
                         val q=active[index]
                         Text(q.section,color=Accent,fontSize=12.sp); Spacer(Modifier.height(8.dp))
+                        Text("Вопрос ${q.number}",color=Accent,fontSize=13.sp,fontWeight=FontWeight.Bold); Spacer(Modifier.height(5.dp))
                         Text(q.question,color=Color.White,fontSize=21.sp,fontWeight=FontWeight.SemiBold)
                         Spacer(Modifier.height(18.dp))
                         q.options.forEachIndexed { n,option ->
@@ -135,15 +136,15 @@ fun FarmaApp(initial:List<Q>, initialSections:List<String>, save:(List<Q>)->Unit
                         Text(section,color=Color.White,fontSize=19.sp,fontWeight=FontWeight.Bold)
                     }
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                        Button(onClick={addQuestion=true}) { Text("Добавить вопрос") }
-                        OutlinedButton(onClick={deleteSection=section}) { Text("Удалить раздел") }
+                        Button(onClick={start(bank.filter{it.section==section}.sortedBy{it.number})},modifier=Modifier.weight(1f)) { Text("Начать тест") }
+                        OutlinedButton(onClick={addQuestion=true}) { Text("Добавить") }                        OutlinedButton(onClick={deleteSection=section}) { Text("Удалить раздел") }
                         OutlinedButton(onClick={renameOld=section;sectionName=section}) { Text("Переименовать") }
                     }
                     LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
                         items(bank.filter{it.section==section},key={it.id}) { q ->
                             Card(colors=CardDefaults.cardColors(containerColor=Panel),modifier=Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(12.dp)) {
-                                    Text(q.question,color=Color.White,fontWeight=FontWeight.SemiBold)
+                                    Text("№ ${q.number}  •  ${q.question}",color=Color.White,fontWeight=FontWeight.SemiBold)
                                     Text("${q.options.size} вариантов • "+if(q.hasKey)"ответ отмечен" else "ответ не отмечен",color=Muted,fontSize=12.sp)
                                     Row {
                                         TextButton(onClick={editQuestion=q}) { Text("Изменить") }
@@ -197,7 +198,7 @@ fun FarmaApp(initial:List<Q>, initialSections:List<String>, save:(List<Q>)->Unit
         confirmButton={TextButton(onClick={val name=deleteSection!!;commit(bank.filterNot{it.section==name});commitSections(sections.filterNot{it==name});selectedSection=null;deleteSection=null}){Text("Удалить")}},
         dismissButton={TextButton(onClick={deleteSection=null}){Text("Отмена")}})
     if(addQuestion || editQuestion!=null) {
-        QuestionEditor(section=selectedSection ?: "",existing=editQuestion,onClose={addQuestion=false;editQuestion=null},
+        QuestionEditor(section=selectedSection ?: "",nextNumber=(bank.filter{it.section==(selectedSection ?: "")}.maxOfOrNull{it.number} ?: 0)+1,existing=editQuestion,onClose={addQuestion=false;editQuestion=null},
             onSave={q ->
                 val next=if(editQuestion==null) bank+q else bank.map{if(it.id==q.id)q else it}
                 commit(next);addQuestion=false;editQuestion=null
@@ -206,7 +207,7 @@ fun FarmaApp(initial:List<Q>, initialSections:List<String>, save:(List<Q>)->Unit
 }
 
 @Composable
-private fun QuestionEditor(section:String,existing:Q?,onClose:()->Unit,onSave:(Q)->Unit) {
+private fun QuestionEditor(section:String,nextNumber:Int,existing:Q?,onClose:()->Unit,onSave:(Q)->Unit) {
     var question by remember(existing) { mutableStateOf(existing?.question ?: "") }
     var options by remember(existing) { mutableStateOf(existing?.options ?: listOf("","","","")) }
     var correct by remember(existing) { mutableStateOf(existing?.correct ?: emptySet()) }
@@ -232,7 +233,7 @@ private fun QuestionEditor(section:String,existing:Q?,onClose:()->Unit,onSave:(Q
             if(question.isNotBlank()&&sectionName.isNotBlank()&&clean.count{it.isNotBlank()}>=2) {
                 val filtered=clean.withIndex().filter{it.value.isNotBlank()}
                 val remap=filtered.mapIndexedNotNull{new,pair->if(pair.index in correct)new else null}.toSet()
-                onSave(Q(existing?.id ?: "user_"+System.currentTimeMillis(),sectionName.trim(),question.trim(),filtered.map{it.value},remap,remap.isNotEmpty()))
+                onSave(Q(existing?.id ?: "user_"+System.currentTimeMillis(),sectionName.trim(),existing?.number ?: nextNumber,question.trim(),filtered.map{it.value},remap,remap.isNotEmpty()))
             }
         }) { Text("Сохранить") }},
         dismissButton={TextButton(onClick=onClose){Text("Отмена")}})
