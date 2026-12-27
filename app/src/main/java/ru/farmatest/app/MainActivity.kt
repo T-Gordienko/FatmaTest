@@ -56,9 +56,11 @@ class MainActivity : ComponentActivity() {
         val initial=if(saved!=null) runCatching { parseBank(saved,sourceNumbers) }.getOrNull() else null
         val bank=initial ?: sourceBank
         val savedSections=prefs.getStringSet("sections",null)?.toList() ?: bank.map{it.section}.distinct()
-        setContent { FarmaApp(bank,savedSections,
+        val completed=prefs.getStringSet("completedQuestions", emptySet())?.toSet() ?: emptySet()
+        setContent { FarmaApp(bank,savedSections,completed,
             { updated -> prefs.edit().putString("bank",encodeBank(updated)).apply() },
-            { names -> prefs.edit().putStringSet("sections",names.toSet()).apply() }) }
+            { names -> prefs.edit().putStringSet("sections",names.toSet()).apply() },
+            { ids -> prefs.edit().putStringSet("completedQuestions",ids).apply() }) }
     }
 }
 
@@ -68,9 +70,11 @@ private val Accent=Color(0xFF70D6B2)
 private val Muted=Color(0xFF9EACBC)
 
 @Composable
-fun FarmaApp(initial:List<Q>, initialSections:List<String>, save:(List<Q>)->Unit, saveSections:(List<String>)->Unit) {
+fun FarmaApp(initial:List<Q>, initialSections:List<String>, initialCompleted:Set<String>,
+    save:(List<Q>)->Unit, saveSections:(List<String>)->Unit, saveCompleted:(Set<String>)->Unit) {
     var bank by remember { mutableStateOf(initial) }
     var sections by remember { mutableStateOf(initialSections) }
+    var completed by remember { mutableStateOf(initialCompleted) }
     var selectedSection by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var active by remember { mutableStateOf<List<Q>>(emptyList()) }
@@ -90,7 +94,8 @@ fun FarmaApp(initial:List<Q>, initialSections:List<String>, save:(List<Q>)->Unit
     fun commitSections(next:List<String>) { sections=next; saveSections(next) }
     fun start(list:List<Q>) { active=list; index=0; picks=emptySet(); checked=false; score=0; answered=0; showResult=false }
 
-    MaterialTheme(colorScheme=darkColorScheme(primary=Accent,background=Bg,surface=Panel)) {
+    val appShapes=Shapes(extraSmall=RoundedCornerShape(10.dp),small=RoundedCornerShape(14.dp),medium=RoundedCornerShape(20.dp),large=RoundedCornerShape(26.dp),extraLarge=RoundedCornerShape(30.dp))
+    MaterialTheme(colorScheme=darkColorScheme(primary=Accent,background=Bg,surface=Panel),shapes=appShapes) {
         Surface(Modifier.fillMaxSize(),color=Bg) {
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal=16.dp, vertical=12.dp)) {
                 if(active.isNotEmpty()) {
@@ -104,7 +109,7 @@ fun FarmaApp(initial:List<Q>, initialSections:List<String>, save:(List<Q>)->Unit
                         Text("Правильных ответов: $score из $answered",color=Accent,fontSize=20.sp)
                         Button(onClick={active=emptyList()},colors=ButtonDefaults.buttonColors(containerColor=Accent)) { Text("На главную",color=Bg) }
                     } else {
-                        LinearProgressIndicator(progress={ (index+1).toFloat()/active.size },modifier=Modifier.fillMaxWidth(),color=Accent)
+                        LinearProgressIndicator(progress={ (index+1).toFloat()/active.size },modifier=Modifier.fillMaxWidth().height(7.dp),color=Accent,trackColor=Panel)
                         Spacer(Modifier.height(18.dp))
                         val q=active[index]
                         Text(q.section,color=Accent,fontSize=12.sp); Spacer(Modifier.height(8.dp))
@@ -125,7 +130,7 @@ fun FarmaApp(initial:List<Q>, initialSections:List<String>, save:(List<Q>)->Unit
                         if(checked) Text(if(q.hasKey) { if(picks==q.correct) "Верно!" else "Есть ошибка. Правильный ответ выделен." }
                             else "Правильный ответ пока не отмечен.",color=Accent)
                         Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                            if(!checked) Button(onClick={if(picks.isNotEmpty()){checked=true;if(q.hasKey){answered++;if(picks==q.correct)score++}}},modifier=Modifier.weight(1f)) { Text("Проверить") }
+                            if(!checked) Button(onClick={if(picks.isNotEmpty()){checked=true;completed=completed+q.id;saveCompleted(completed);if(q.hasKey){answered++;if(picks==q.correct)score++}}},modifier=Modifier.weight(1f),shape=RoundedCornerShape(16.dp)) { Text("Проверить") }
                             else Button(onClick={if(index+1<active.size){index++;picks=emptySet();checked=false}else showResult=true},modifier=Modifier.weight(1f)) { Text(if(index+1<active.size)"Далее" else "Итоги") }
                         }
                     }
@@ -156,8 +161,19 @@ fun FarmaApp(initial:List<Q>, initialSections:List<String>, save:(List<Q>)->Unit
                         }
                     }
                 } else {
-                    Text("ФармаТест",color=Color.White,fontSize=30.sp,fontWeight=FontWeight.Bold)
-                    Text("Тренажёр по фармакологии",color=Muted)
+                    Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(26.dp),modifier=Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                            Text("ФАРМАТЕСТ",color=Accent,fontSize=12.sp,fontWeight=FontWeight.Bold,letterSpacing=2.sp)
+                            Text("Учись уверенно.\nПроверяй знания.",color=Color.White,fontSize=27.sp,fontWeight=FontWeight.Bold,lineHeight=32.sp)
+                            Text("Тренажёр по фармакологии",color=Muted,fontSize=14.sp)
+                            Spacer(Modifier.height(4.dp))
+                            Row(verticalAlignment=Alignment.CenterVertically) {
+                                Text("${bank.size} вопросов",color=Color.White,fontWeight=FontWeight.SemiBold)
+                                Spacer(Modifier.width(12.dp))
+                                Text("${sections.size} тем",color=Muted)
+                            }
+                        }
+                    }
                     Spacer(Modifier.height(12.dp))
                     OutlinedTextField(value=query,onValueChange={query=it},modifier=Modifier.fillMaxWidth(),
                         placeholder={Text("Поиск по вопросам и темам")},leadingIcon={Icon(Icons.Default.Search,null)},singleLine=true)
