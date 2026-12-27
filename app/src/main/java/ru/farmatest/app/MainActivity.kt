@@ -55,7 +55,10 @@ class MainActivity : ComponentActivity() {
             val raw=assets.open("questions.json").bufferedReader().use { it.readText() }
             parseBank(raw)
         }
-        setContent { FarmaApp(bank) { updated -> prefs.edit().putString("bank",encodeBank(updated)).apply() } }
+        val savedSections=prefs.getStringSet("sections",null)?.toList() ?: bank.map{it.section}.distinct()
+        setContent { FarmaApp(bank,savedSections,
+            { updated -> prefs.edit().putString("bank",encodeBank(updated)).apply() },
+            { names -> prefs.edit().putStringSet("sections",names.toSet()).apply() }) }
     }
 }
 
@@ -65,8 +68,9 @@ private val Accent=Color(0xFF70D6B2)
 private val Muted=Color(0xFF9EACBC)
 
 @Composable
-fun FarmaApp(initial:List<Q>, save:(List<Q>)->Unit) {
+fun FarmaApp(initial:List<Q>, initialSections:List<String>, save:(List<Q>)->Unit, saveSections:(List<String>)->Unit) {
     var bank by remember { mutableStateOf(initial) }
+    var sections by remember { mutableStateOf(initialSections) }
     var selectedSection by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var active by remember { mutableStateOf<List<Q>>(emptyList()) }
@@ -83,6 +87,7 @@ fun FarmaApp(initial:List<Q>, save:(List<Q>)->Unit) {
     var renameOld by remember { mutableStateOf<String?>(null) }
     var deleteSection by remember { mutableStateOf<String?>(null) }
     fun commit(next:List<Q>) { bank=next; save(next) }
+    fun commitSections(next:List<String>) { sections=next; saveSections(next) }
     fun start(list:List<Q>) { active=list; index=0; picks=emptySet(); checked=false; score=0; answered=0; showResult=false }
 
     MaterialTheme(colorScheme=darkColorScheme(primary=Accent,background=Bg,surface=Panel)) {
@@ -131,6 +136,7 @@ fun FarmaApp(initial:List<Q>, save:(List<Q>)->Unit) {
                     }
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                         Button(onClick={addQuestion=true}) { Text("Добавить вопрос") }
+                        OutlinedButton(onClick={deleteSection=section}) { Text("Удалить раздел") }
                         OutlinedButton(onClick={renameOld=section;sectionName=section}) { Text("Переименовать") }
                     }
                     LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -161,7 +167,7 @@ fun FarmaApp(initial:List<Q>, save:(List<Q>)->Unit) {
                     }
                     Text("Разделы",color=Color.White,fontSize=18.sp,fontWeight=FontWeight.Bold)
                     LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                        items(bank.map{it.section}.distinct().filter{it.contains(query,true)||bank.any{q->q.section==it&&q.question.contains(query,true)}},key={it}) { section ->
+                        items(sections.filter{it.contains(query,true)||bank.any{q->q.section==it&&q.question.contains(query,true)}},key={it}) { section ->
                             Card(colors=CardDefaults.cardColors(containerColor=Panel),modifier=Modifier.fillMaxWidth()) {
                                 Row(Modifier.fillMaxWidth().clickable { selectedSection=section }.padding(14.dp),verticalAlignment=Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
@@ -180,12 +186,16 @@ fun FarmaApp(initial:List<Q>, save:(List<Q>)->Unit) {
 
     if(sectionDialog) AlertDialog(onDismissRequest={sectionDialog=false},title={Text("Новый раздел")},
         text={OutlinedTextField(value=sectionName,onValueChange={sectionName=it},label={Text("Название раздела")})},
-        confirmButton={TextButton(onClick={if(sectionName.isNotBlank()){selectedSection=sectionName.trim();sectionDialog=false}}){Text("Создать")}},
+        confirmButton={TextButton(onClick={if(sectionName.isNotBlank()){commitSections((sections+sectionName.trim()).distinct());selectedSection=sectionName.trim();sectionDialog=false}}){Text("Создать")}},
         dismissButton={TextButton(onClick={sectionDialog=false}){Text("Отмена")}})
     if(renameOld!=null) AlertDialog(onDismissRequest={renameOld=null},title={Text("Переименовать раздел")},
         text={OutlinedTextField(value=sectionName,onValueChange={sectionName=it},label={Text("Название")})},
-        confirmButton={TextButton(onClick={val old=renameOld!!;val name=sectionName.trim();if(name.isNotBlank()){commit(bank.map{if(it.section==old)it.copy(section=name)else it});selectedSection=name};renameOld=null}){Text("Сохранить")}},
+        confirmButton={TextButton(onClick={val old=renameOld!!;val name=sectionName.trim();if(name.isNotBlank()){commit(bank.map{if(it.section==old)it.copy(section=name)else it});commitSections(sections.map{if(it==old)name else it}.distinct());selectedSection=name};renameOld=null}){Text("Сохранить")}},
         dismissButton={TextButton(onClick={renameOld=null}){Text("Отмена")}})
+    if(deleteSection!=null) AlertDialog(onDismissRequest={deleteSection=null},title={Text("Удалить раздел?")},
+        text={Text("Все вопросы раздела тоже будут удалены.")},
+        confirmButton={TextButton(onClick={val name=deleteSection!!;commit(bank.filterNot{it.section==name});commitSections(sections.filterNot{it==name});selectedSection=null;deleteSection=null}){Text("Удалить")}},
+        dismissButton={TextButton(onClick={deleteSection=null}){Text("Отмена")}})
     if(addQuestion || editQuestion!=null) {
         QuestionEditor(section=selectedSection ?: "",existing=editQuestion,onClose={addQuestion=false;editQuestion=null},
             onSave={q ->
